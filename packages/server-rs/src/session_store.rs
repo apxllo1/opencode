@@ -95,7 +95,7 @@ pub fn list_sessions(
         .archived
         .as_deref()
         .map(|value| if value == "true" { 1_i64 } else { 0_i64 });
-    let search_pattern = filters.search.as_deref().map(title_pattern);
+    let search_pattern = filters.search.as_deref().filter(|value| !value.is_empty()).map(title_pattern);
     let anchor_time = anchor.map(|value| value.time);
     let anchor_id = anchor.map(|value| value.id.as_str());
 
