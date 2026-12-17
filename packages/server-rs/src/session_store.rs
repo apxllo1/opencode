@@ -12,6 +12,42 @@ fn optional_json(raw: Option<String>, column: usize) -> rusqlite::Result<Option<
     .transpose()
 }
 
+fn title_pattern(search: &str) -> String {
+    let mut pattern = String::from("*");
+    for character in search.chars() {
+        match character {
+            '%' => pattern.push('*'),
+            '_' => pattern.push('?'),
+            value => {
+                let lower = value.to_lowercase().collect::<Vec<_>>();
+                let upper = value.to_uppercase().collect::<Vec<_>>();
+                let mut forms = vec![value];
+                if lower.len() == 1 && !forms.contains(&lower[0]) {
+                    forms.push(lower[0]);
+                }
+                if upper.len() == 1 && !forms.contains(&upper[0]) {
+                    forms.push(upper[0]);
+                }
+                if forms.len() > 1 {
+                    pattern.push('[');
+                    for form in forms {
+                        pattern.push(form);
+                    }
+                    pattern.push(']');
+                } else if "*?[".contains(value) {
+                    pattern.push('[');
+                    pattern.push(value);
+                    pattern.push(']');
+                } else {
+                    pattern.push(value);
+                }
+            }
+        }
+    }
+    pattern.push('*');
+    pattern
+}
+
 fn put_optional(target: &mut Map<String, Value>, key: &str, value: Option<Value>) {
     if let Some(value) = value {
         target.insert(key.to_owned(), value);
@@ -47,9 +83,9 @@ pub fn list_sessions(
          WHERE (?1 IS NULL OR project_id = ?1)
            AND (?2 IS NULL OR directory = ?2)
            AND (?3 IS NULL OR (time_archived IS NOT NULL) = ?3)
-           AND (?4 IS NULL OR title LIKE ?4 COLLATE NOCASE)
+           AND (?4 IS NULL OR title GLOB ?4)
            AND (?5 IS NULL OR (?5 = 'null' AND parent_id IS NULL) OR parent_id = ?5)
-           AND (?6 IS NULL OR path = ?6)
+           AND (?6 IS NULL OR path = ?6 OR (?6 = '' AND path IS NULL AND directory = (SELECT worktree FROM project WHERE id = ?1)))
          ORDER BY time_updated {order_sql}, id {order_sql}
          LIMIT ?7"
     );
