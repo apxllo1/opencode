@@ -82,21 +82,18 @@ async fn list_sessions(
         ));
     }
 
-    let archived = query
-        .get("archived")
-        .map(|value| match value.as_str() {
-            "true" => Some(true),
-            "false" => Some(false),
-            _ => None,
-        })
-        .transpose_option()
-        .ok_or_else(|| {
-            error_response(
+    let archived = match query.get("archived").map(String::as_str) {
+        None => None,
+        Some("true") => Some(true),
+        Some("false") => Some(false),
+        Some(_) => {
+            return Err(error_response(
                 StatusCode::BAD_REQUEST,
                 "invalid_archived",
                 "archived must be true or false.",
-            )
-        })?;
+            ));
+        }
+    };
 
     if query.contains_key("cursor") {
         return Err(error_response(
@@ -144,20 +141,6 @@ async fn list_sessions(
     })?;
 
     Ok(Json(result))
-}
-
-trait TransposeOption<T> {
-    fn transpose_option(self) -> Option<Option<T>>;
-}
-
-impl<T> TransposeOption<T> for Option<Option<T>> {
-    fn transpose_option(self) -> Option<Option<T>> {
-        match self {
-            None => Some(None),
-            Some(Some(value)) => Some(Some(value)),
-            Some(None) => None,
-        }
-    }
 }
 
 async fn shutdown_signal() {
