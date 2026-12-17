@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "opencode-server-rs"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Initial Rust service shell for the OpenCode backend migration"
+
+[dependencies]
+axum = { version = "0.8", features = ["http1", "json", "tokio"] }
+serde = { version = "1", features = ["derive"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
