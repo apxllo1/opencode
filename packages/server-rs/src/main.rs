@@ -177,7 +177,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let app = Router::new()
         .route("/health", get(health))
         .route("/meta", get(metadata))
-        // Deliberately namespaced until the official API cursor/filter contract is fully implemented.
+        // Deliberately namespaced until the remaining API schema and error behavior are fixture-verified.
         .route("/__rust/session", get(list_sessions))
         .with_state(state);
 
