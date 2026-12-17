@@ -98,19 +98,20 @@ async fn list_sessions(
             )
         })?;
 
-    let project = query.get("project").map(String::as_str);
-    let directory = query.get("directory").map(String::as_str);
-    let search = query.get("search").map(String::as_str);
+    let project = query.get("project").cloned();
+    let directory = query.get("directory").cloned();
+    let search = query.get("search").cloned();
+    let order = order.to_owned();
 
     let result = tokio::task::spawn_blocking(move || {
         session_store::list_sessions(
             &database_path,
-            project,
-            directory,
+            project.as_deref(),
+            directory.as_deref(),
             archived,
-            search,
+            search.as_deref(),
             limit,
-            order,
+            &order,
         )
     })
     .await
