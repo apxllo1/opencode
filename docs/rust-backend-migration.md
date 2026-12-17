@@ -125,9 +125,11 @@ The first code change should be a read-only Rust server that exposes health and 
 
 ## Current status
 
-- Added the initial isolated Rust service shell at `packages/server-rs` with Tokio/Axum, structured tracing, graceful Ctrl-C shutdown, and `/health` plus `/meta` endpoints.
-- Added run instructions and explicitly marked the endpoints as migration scaffolding, not production protocol compatibility.
-- The shell has been committed to the `rust-native-work` branch, but it has **not** been compiled or run in this workspace. Dependency resolution, platform builds, and runtime behavior still need verification.
-- The TypeScript server remains authoritative. No existing client has been redirected to the prototype.
+- Added the isolated Rust service shell at `packages/server-rs` with Tokio/Axum, structured tracing, graceful shutdown, `/health`, and `/meta`.
+- Added a read-only SQLite adapter for the current `session_v2` table. It opens an explicitly configured database with SQLite's read-only flag and performs session-list queries without creating, migrating, or writing to the database.
+- Added an experimental `GET /__rust/session` endpoint supporting project, directory, subpath, parent, archive, title-search, limit, and order filters.
+- The endpoint intentionally does not claim production compatibility: opaque cursor pagination is not implemented, stored session metadata is omitted until the TypeScript CWD normalization is ported, and the endpoint remains outside the official `/api/session` route.
+- The implementation has been committed to `rust-native-work`, but it has **not** been compiled or run. The environment used for this work has no Rust toolchain and cannot reach GitHub from its shell, so compilation and runtime verification remain outstanding.
+- The TypeScript server remains authoritative; no desktop or CLI client has been redirected.
 
-Next: compile the shell, then replace the prototype metadata response with the repository's generated/shared protocol contract before adding read-only session endpoints.
+Next: verify the Rust workspace in CI or a Rust-enabled environment against a synthetic copy of a current OpenCode database, then implement the official cursor encoding and normalized metadata before exposing any production route.
