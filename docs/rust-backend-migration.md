@@ -125,4 +125,9 @@ The first code change should be a read-only Rust server that exposes health and 
 
 ## Current status
 
-This document is the initial migration plan and architecture inventory. It does not claim that a Rust server implementation or a compiled binary exists yet. The first implementation slice remains to be built and verified.
+- Added the initial isolated Rust service shell at `packages/server-rs` with Tokio/Axum, structured tracing, graceful Ctrl-C shutdown, and `/health` plus `/meta` endpoints.
+- Added run instructions and explicitly marked the endpoints as migration scaffolding, not production protocol compatibility.
+- The shell has been committed to the `rust-native-work` branch, but it has **not** been compiled or run in this workspace. Dependency resolution, platform builds, and runtime behavior still need verification.
+- The TypeScript server remains authoritative. No existing client has been redirected to the prototype.
+
+Next: compile the shell, then replace the prototype metadata response with the repository's generated/shared protocol contract before adding read-only session endpoints.
