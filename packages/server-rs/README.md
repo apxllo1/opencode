@@ -26,7 +26,7 @@ The database is opened with SQLite's read-only flag. If the path is missing, the
 - `GET /meta`: prototype identity, package version, and process uptime.
 - `GET /__rust/session`: experimental read-only session listing from `session_v2`.
 
-The session endpoint currently supports `project`, `directory`, `archived`, `search`, `limit` (1–200), and `order` (asc/desc). It returns an empty cursor object and is **not** yet a drop-in implementation of the production `GET /api/session` contract. It is namespaced to avoid colliding with the official API.
+The session endpoint currently supports `project`, `directory`, `subpath`, `parentID` (including `null` for root sessions), `archived`, `search`, `limit` (1–200), and `order` (asc/desc). Cursor requests return HTTP 501 until OpenCode's opaque cursor encoding and anchor behavior are implemented. The response currently includes an empty cursor object and is **not** a drop-in implementation of the production `GET /api/session` contract. It is namespaced to avoid colliding with the official API.
 
 The stored metadata column is intentionally omitted because OpenCode normalizes that field through its session CWD store; returning the raw persisted envelope as public metadata would be incorrect.
 
