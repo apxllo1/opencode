@@ -15,6 +15,40 @@ fn optional_json(raw: Option<String>, column: usize) -> rusqlite::Result<Option<
 }
 
 // Mirrors the TypeScript titlePattern: GLOB is case-sensitive, so each cased letter becomes a character class.
+fn normalized_revert(raw: Option<String>) -> rusqlite::Result<Option<Value>> {
+    let Some(raw) = raw else {
+        return Ok(None);
+    };
+    let mut value: Value = serde_json::from_str(&raw).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(16, Type::Text, Box::new(error))
+    })?;
+    let Some(object) = value.as_object_mut() else {
+        return Err(rusqlite::Error::InvalidColumnType(
+            16,
+            "revert".into(),
+            Type::Text,
+        ));
+    };
+
+    // PersistedRevert converts the legacy path field to file and drops the legacy diff.
+    object.remove("diff");
+    if let Some(files) = object.get_mut("files").and_then(Value::as_array_mut) {
+        for file in files {
+            let Some(fields) = file.as_object_mut() else {
+                return Err(rusqlite::Error::InvalidColumnType(
+                    16,
+                    "revert.files".into(),
+                    Type::Text,
+                ));
+            };
+            if let Some(path) = fields.remove("path") {
+                fields.insert("file".into(), path);
+            }
+        }
+    }
+    Ok(Some(value))
+}
+
 fn title_pattern(search: &str) -> String {
     let mut pattern = String::from("*");
     for character in search.chars() {
@@ -152,6 +186,7 @@ pub fn list_sessions(
             let reasoning: i64 = row.get(13)?;
             let cache_read: i64 = row.get(14)?;
             let cache_write: i64 = row.get(15)?;
+            let revert = normalized_revert(row.get(16)?)?;
             let permissions = optional_json(row.get(17)?, 17)?;
             let agent: Option<String> = row.get(18)?;
             let model = optional_json(row.get(19)?, 19)?;
@@ -203,6 +238,7 @@ pub fn list_sessions(
             }
             put_optional(&mut item, "model", model);
             put_optional(&mut item, "permissions", permissions);
+            put_optional(&mut item, "revert", revert);
             if let Some(value) = outcome {
                 item.insert("outcome".into(), json!(value));
             }
