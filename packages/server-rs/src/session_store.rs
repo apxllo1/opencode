@@ -78,7 +78,6 @@ pub fn list_sessions(
             let reasoning: i64 = row.get(13)?;
             let cache_read: i64 = row.get(14)?;
             let cache_write: i64 = row.get(15)?;
-            let revert = optional_json(row.get(16)?, 16)?;
             let permissions = optional_json(row.get(17)?, 17)?;
             let agent: Option<String> = row.get(18)?;
             let model = optional_json(row.get(19)?, 19)?;
@@ -112,7 +111,6 @@ pub fn list_sessions(
             }
             put_optional(&mut item, "model", model);
             put_optional(&mut item, "permissions", permissions);
-            put_optional(&mut item, "revert", revert);
             if let Some(value) = outcome {
                 item.insert("outcome".into(), json!(value));
             }
