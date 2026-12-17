@@ -1,3 +1,4 @@
+mod cursor;
 mod session_store;
 
 use std::{collections::HashMap, error::Error, net::SocketAddr, path::PathBuf, sync::Arc, time::Instant};
@@ -73,55 +74,63 @@ async fn list_sessions(
         )
     })?;
 
-    let order = query.get("order").map(String::as_str).unwrap_or("desc");
-    if order != "asc" && order != "desc" {
+    let cursor = query
+        .get("cursor")
+        .map(|value| cursor::decode(value))
+        .transpose()
+        .map_err(|_| {
+            error_response(
+                StatusCode::BAD_REQUEST,
+                "invalid_cursor",
+                "The supplied session cursor is invalid.",
+            )
+        })?;
+
+    let filters = cursor.as_ref().map(|value| value.filters.clone()).unwrap_or_else(|| {
+        cursor::Filters {
+            order: query.get("order").cloned(),
+            search: query.get("search").cloned(),
+            parent_id: query.get("parentID").cloned(),
+            archived: query.get("archived").cloned(),
+            directory: query.get("directory").cloned(),
+            project: query.get("project").cloned(),
+            subpath: query.get("subpath").cloned(),
+        }
+    });
+
+    if filters.order.as_deref().is_some_and(|value| value != "asc" && value != "desc") {
         return Err(error_response(
             StatusCode::BAD_REQUEST,
             "invalid_order",
             "order must be either asc or desc.",
         ));
     }
-
-    let archived = match query.get("archived").map(String::as_str) {
-        None => None,
-        Some("true") => Some(true),
-        Some("false") => Some(false),
-        Some(_) => {
-            return Err(error_response(
-                StatusCode::BAD_REQUEST,
-                "invalid_archived",
-                "archived must be true or false.",
-            ));
-        }
-    };
-
-    if query.contains_key("cursor") {
+    if filters.archived.as_deref().is_some_and(|value| value != "true" && value != "false") {
         return Err(error_response(
-            StatusCode::NOT_IMPLEMENTED,
-            "cursor_not_supported",
-            "Cursor pagination is not implemented in this prototype yet.",
+            StatusCode::BAD_REQUEST,
+            "invalid_archived",
+            "archived must be true or false.",
+        ));
+    }
+    if filters.directory.is_some() && filters.project.is_some() {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_filters",
+            "directory and project cannot be combined.",
+        ));
+    }
+    if filters.subpath.is_some() && filters.project.is_none() {
+        return Err(error_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_filters",
+            "subpath requires a project filter.",
         ));
     }
 
-    let project = query.get("project").cloned();
-    let directory = query.get("directory").cloned();
-    let search = query.get("search").cloned();
-    let parent_id = query.get("parentID").cloned();
-    let subpath = query.get("subpath").cloned();
-    let order = order.to_owned();
+    let anchor = cursor.map(|value| value.anchor);
 
     let result = tokio::task::spawn_blocking(move || {
-        session_store::list_sessions(
-            &database_path,
-            project.as_deref(),
-            directory.as_deref(),
-            archived,
-            search.as_deref(),
-            parent_id.as_deref(),
-            subpath.as_deref(),
-            limit,
-            &order,
-        )
+        session_store::list_sessions(&database_path, &filters, anchor.as_ref(), limit)
     })
     .await
     .map_err(|_| {
