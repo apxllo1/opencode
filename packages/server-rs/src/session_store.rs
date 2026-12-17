@@ -71,7 +71,7 @@ pub fn list_sessions(
             let directory: String = row.get(6)?;
             let subpath: Option<String> = row.get(7)?;
             let title: Option<String> = row.get(8)?;
-            let _stored_metadata: Option<String> = row.get(9)?;
+            let stored_metadata = optional_json(row.get(9)?, 9)?;
             let cost: f64 = row.get(10)?;
             let input: i64 = row.get(11)?;
             let output: i64 = row.get(12)?;
@@ -102,6 +102,24 @@ pub fn list_sessions(
             }
             if let Some(value) = subpath {
                 item.insert("subpath".into(), json!(value));
+            }
+            if let Some(metadata) = stored_metadata {
+                match metadata {
+                    Value::Object(mut values) => {
+                        // Mirrors SessionCwdStore.readStored: this internal field is never public metadata.
+                        values.remove("$opencode_experimental_cwd");
+                        if !values.is_empty() {
+                            item.insert("metadata".into(), Value::Object(values));
+                        }
+                    }
+                    _ => {
+                        return Err(rusqlite::Error::InvalidColumnType(
+                            9,
+                            "metadata".into(),
+                            Type::Text,
+                        ));
+                    }
+                }
             }
             if let Some(value) = title {
                 item.insert("title".into(), json!(value));
