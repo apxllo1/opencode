@@ -54,7 +54,7 @@ pub fn list_sessions(
          LIMIT ?7"
     );
 
-    let archived_flag = archived.map(i64::from);
+    let archived_flag = archived.map(|value| if value { 1_i64 } else { 0_i64 });
     let search_pattern = search.map(|value| format!("%{value}%"));
     let mut statement = connection.prepare(&sql)?;
     let rows = statement.query_map(
