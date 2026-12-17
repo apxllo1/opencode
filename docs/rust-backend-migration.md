@@ -127,9 +127,11 @@ The first code change should be a read-only Rust server that exposes health and 
 
 - Added the isolated Rust service shell at `packages/server-rs` with Tokio/Axum, structured tracing, graceful shutdown, `/health`, and `/meta`.
 - Added a read-only SQLite adapter for the current `session_v2` table. It opens an explicitly configured database with SQLite's read-only flag and performs session-list queries without creating, migrating, or writing to the database.
-- Added an experimental `GET /__rust/session` endpoint supporting project, directory, subpath, parent, archive, title-search, limit, and order filters.
-- The endpoint intentionally does not claim production compatibility: opaque cursor pagination is not implemented, stored session metadata is omitted until the TypeScript CWD normalization is ported, and the endpoint remains outside the official `/api/session` route.
+- Added an experimental `GET /__rust/session` endpoint backed by the current `session_v2` table. It supports project, directory, subpath, parent, archive, title-search, order, and limit filters.
+- Added base64url JSON cursor encoding and anchor-based previous/next pagination, preserving the originating page filters.
+- Normalized the internal CWD metadata envelope and legacy revert-file field while mapping stored rows to the public session-info shape.
+- The endpoint remains namespaced rather than replacing `/api/session`. Error envelopes, all schema validation, and full compatibility have not yet been proven by fixtures.
 - The implementation has been committed to `rust-native-work`, but it has **not** been compiled or run. The environment used for this work has no Rust toolchain and cannot reach GitHub from its shell, so compilation and runtime verification remain outstanding.
 - The TypeScript server remains authoritative; no desktop or CLI client has been redirected.
 
-Next: verify the Rust workspace in CI or a Rust-enabled environment against a synthetic copy of a current OpenCode database, then implement the official cursor encoding and normalized metadata before exposing any production route.
+Next: compile and run the Rust workspace in a Rust-enabled environment, then compare Rust and TypeScript session-list responses and cursor behavior against synthetic database fixtures before exposing any production route.
