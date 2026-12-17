@@ -10,6 +10,7 @@ publish = false
 description = "Initial Rust service shell for the OpenCode backend migration"
 
 [dependencies]
+base64 = "0.22"
 axum = { version = "0.8", features = ["http1", "json", "query", "tokio"] }
 rusqlite = { version = "0.40", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
