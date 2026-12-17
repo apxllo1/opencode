@@ -24,6 +24,8 @@ pub fn list_sessions(
     directory: Option<&str>,
     archived: Option<bool>,
     search: Option<&str>,
+    parent_id: Option<&str>,
+    subpath: Option<&str>,
     limit: u32,
     order: &str,
 ) -> rusqlite::Result<Value> {
@@ -46,15 +48,17 @@ pub fn list_sessions(
            AND (?2 IS NULL OR directory = ?2)
            AND (?3 IS NULL OR (time_archived IS NOT NULL) = ?3)
            AND (?4 IS NULL OR title LIKE ?4 COLLATE NOCASE)
+           AND (?5 IS NULL OR (?5 = 'null' AND parent_id IS NULL) OR parent_id = ?5)
+           AND (?6 IS NULL OR path = ?6)
          ORDER BY time_updated {order_sql}, id {order_sql}
-         LIMIT ?5"
+         LIMIT ?7"
     );
 
     let archived_flag = archived.map(i64::from);
     let search_pattern = search.map(|value| format!("%{value}%"));
     let mut statement = connection.prepare(&sql)?;
     let rows = statement.query_map(
-        params![project, directory, archived_flag, search_pattern, i64::from(limit)],
+        params![project, directory, archived_flag, search_pattern, parent_id, subpath, i64::from(limit)],
         |row| {
             let mut item = Map::new();
             item.insert("id".into(), json!(row.get::<_, String>(0)?));
