@@ -98,9 +98,19 @@ async fn list_sessions(
             )
         })?;
 
+    if query.contains_key("cursor") {
+        return Err(error_response(
+            StatusCode::NOT_IMPLEMENTED,
+            "cursor_not_supported",
+            "Cursor pagination is not implemented in this prototype yet.",
+        ));
+    }
+
     let project = query.get("project").cloned();
     let directory = query.get("directory").cloned();
     let search = query.get("search").cloned();
+    let parent_id = query.get("parentID").cloned();
+    let subpath = query.get("subpath").cloned();
     let order = order.to_owned();
 
     let result = tokio::task::spawn_blocking(move || {
@@ -110,6 +120,8 @@ async fn list_sessions(
             directory.as_deref(),
             archived,
             search.as_deref(),
+            parent_id.as_deref(),
+            subpath.as_deref(),
             limit,
             &order,
         )
