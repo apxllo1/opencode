@@ -26,10 +26,10 @@ The database is opened with SQLite's read-only flag. If the path is missing, the
 - `GET /meta`: prototype identity, package version, and process uptime.
 - `GET /__rust/session`: experimental read-only session listing from `session_v2`.
 
-The session endpoint currently supports `project`, `directory`, `subpath`, `parentID` (including `null` for root sessions), `archived`, `search`, `limit` (1–200), and `order` (asc/desc). Cursor requests return HTTP 501 until OpenCode's opaque cursor encoding and anchor behavior are implemented. The response currently includes an empty cursor object and is **not** a drop-in implementation of the production `GET /api/session` contract. It is namespaced to avoid colliding with the official API.
+The session endpoint supports `project`, `directory`, `subpath`, `parentID` (including `null` for root sessions), `archived`, `search`, `limit` (1–200), `order` (asc/desc), and opaque previous/next cursors. Cursor payloads preserve the filters from the page that created them, matching the current TypeScript list behavior. The route remains namespaced and is **not** yet a drop-in implementation of the production `GET /api/session` contract.
 
-The stored metadata column is intentionally omitted because OpenCode normalizes that field through its session CWD store; returning the raw persisted envelope as public metadata would be incorrect.
+Session metadata strips the internal `$opencode_experimental_cwd` field, and legacy revert records are normalized to the current `file` field shape. Other API-level validation and schema parity still need fixture-based verification.
 
 ## Next slice
 
-Verify this adapter against a copied, synthetic database fixture, then implement the official cursor/filter semantics and normalized metadata before considering any production route integration.
+Verify cursor encoding and response parity against the TypeScript server using a copied, synthetic database fixture before considering any production route integration.
