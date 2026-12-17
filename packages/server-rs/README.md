@@ -14,13 +14,22 @@ cargo run
 
 The server binds to `127.0.0.1:4097` by default. Override it with `OPENCODE_SERVER_RS_ADDR`.
 
-## Initial endpoints
+## Database access
+
+The prototype never creates, migrates, or writes to an OpenCode database. To enable the experimental session read endpoint, set `OPENCODE_SERVER_RS_DATABASE` to the path of an existing OpenCode SQLite database.
+
+The database is opened with SQLite's read-only flag. If the path is missing, the endpoint reports that it is not configured rather than guessing a database location.
+
+## Endpoints
 
 - `GET /health`: liveness response.
 - `GET /meta`: prototype identity, package version, and process uptime.
+- `GET /__rust/session`: experimental read-only session listing from `session_v2`.
 
-These endpoints are migration scaffolding, not a claim of compatibility with the production OpenCode protocol. Do not point the desktop or CLI at this server yet.
+The session endpoint currently supports `project`, `directory`, `archived`, `search`, `limit` (1–200), and `order` (asc/desc). It returns an empty cursor object and is **not** yet a drop-in implementation of the production `GET /api/session` contract. It is namespaced to avoid colliding with the official API.
+
+The stored metadata column is intentionally omitted because OpenCode normalizes that field through its session CWD store; returning the raw persisted envelope as public metadata would be incorrect.
 
 ## Next slice
 
-Add protocol-compatible metadata and read-only session routes using the existing schema and database contracts. Before enabling writes, session execution, or tools, establish compatibility fixtures and persistence safeguards.
+Verify this adapter against a copied, synthetic database fixture, then implement the official cursor/filter semantics and normalized metadata before considering any production route integration.
