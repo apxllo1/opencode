@@ -3,6 +3,8 @@ use std::{path::Path, time::Duration};
 use rusqlite::{params, types::Type, Connection, OpenFlags};
 use serde_json::{json, Map, Value};
 
+use crate::cursor::{self, Anchor, Filters};
+
 fn optional_json(raw: Option<String>, column: usize) -> rusqlite::Result<Option<Value>> {
     raw.map(|value| {
         serde_json::from_str(&value).map_err(|error| {
@@ -12,6 +14,7 @@ fn optional_json(raw: Option<String>, column: usize) -> rusqlite::Result<Option<
     .transpose()
 }
 
+// Mirrors the TypeScript titlePattern: GLOB is case-sensitive, so each cased letter becomes a character class.
 fn title_pattern(search: &str) -> String {
     let mut pattern = String::from("*");
     for character in search.chars() {
@@ -54,16 +57,25 @@ fn put_optional(target: &mut Map<String, Value>, key: &str, value: Option<Value>
     }
 }
 
+fn cursor_for(data: &[Value], filters: &Filters, direction: &str, first: bool) -> Option<String> {
+    let item = if first { data.first()? } else { data.last()? };
+    let id = item.get("id")?.as_str()?.to_owned();
+    let time = item.get("time")?.get("updated")?.as_i64()?;
+    cursor::encode(
+        filters,
+        Anchor {
+            id,
+            time,
+            direction: direction.to_owned(),
+        },
+    )
+}
+
 pub fn list_sessions(
     database_path: &Path,
-    project: Option<&str>,
-    directory: Option<&str>,
-    archived: Option<bool>,
-    search: Option<&str>,
-    parent_id: Option<&str>,
-    subpath: Option<&str>,
+    filters: &Filters,
+    anchor: Option<&Anchor>,
     limit: u32,
-    order: &str,
 ) -> rusqlite::Result<Value> {
     let connection = Connection::open_with_flags(
         database_path,
@@ -71,7 +83,22 @@ pub fn list_sessions(
     )?;
     connection.busy_timeout(Duration::from_secs(2))?;
 
-    let order_sql = if order == "asc" { "ASC" } else { "DESC" };
+    let requested_order = filters.order.as_deref().unwrap_or("desc");
+    let direction = anchor.map(|value| value.direction.as_str()).unwrap_or("next");
+    let query_order = if direction == "previous" {
+        if requested_order == "asc" { "desc" } else { "asc" }
+    } else {
+        requested_order
+    };
+    let order_sql = if query_order == "asc" { "ASC" } else { "DESC" };
+    let archived_flag = filters
+        .archived
+        .as_deref()
+        .map(|value| if value == "true" { 1_i64 } else { 0_i64 });
+    let search_pattern = filters.search.as_deref().map(title_pattern);
+    let anchor_time = anchor.map(|value| value.time);
+    let anchor_id = anchor.map(|value| value.id.as_str());
+
     let sql = format!(
         "SELECT
             id, project_id, workspace_id, parent_id, fork_session_id, fork_boundary,
@@ -86,15 +113,26 @@ pub fn list_sessions(
            AND (?4 IS NULL OR title GLOB ?4)
            AND (?5 IS NULL OR (?5 = 'null' AND parent_id IS NULL) OR parent_id = ?5)
            AND (?6 IS NULL OR path = ?6 OR (?6 = '' AND path IS NULL AND directory = (SELECT worktree FROM project WHERE id = ?1)))
+           AND (?7 IS NULL OR (?9 = 'asc' AND (time_updated > ?7 OR (time_updated = ?7 AND id > ?8)))
+                            OR (?9 = 'desc' AND (time_updated < ?7 OR (time_updated = ?7 AND id < ?8))))
          ORDER BY time_updated {order_sql}, id {order_sql}
-         LIMIT ?7"
+         LIMIT ?10"
     );
 
-    let archived_flag = archived.map(|value| if value { 1_i64 } else { 0_i64 });
-    let search_pattern = search.map(|value| format!("%{value}%"));
     let mut statement = connection.prepare(&sql)?;
     let rows = statement.query_map(
-        params![project, directory, archived_flag, search_pattern, parent_id, subpath, i64::from(limit)],
+        params![
+            filters.project.as_deref(),
+            filters.directory.as_deref(),
+            archived_flag,
+            search_pattern,
+            filters.parent_id.as_deref(),
+            filters.subpath.as_deref(),
+            anchor_time,
+            anchor_id,
+            query_order,
+            i64::from(limit)
+        ],
         |row| {
             let mut item = Map::new();
             item.insert("id".into(), json!(row.get::<_, String>(0)?));
@@ -136,9 +174,6 @@ pub fn list_sessions(
             if let (Some(session_id), Some(boundary)) = (fork_session_id, fork_boundary) {
                 item.insert("fork".into(), json!({"sessionID": session_id, "boundary": boundary}));
             }
-            if let Some(value) = subpath {
-                item.insert("subpath".into(), json!(value));
-            }
             if let Some(metadata) = stored_metadata {
                 match metadata {
                     Value::Object(mut values) => {
@@ -156,6 +191,9 @@ pub fn list_sessions(
                         ));
                     }
                 }
+            }
+            if let Some(value) = subpath {
+                item.insert("subpath".into(), json!(value));
             }
             if let Some(value) = title {
                 item.insert("title".into(), json!(value));
@@ -192,6 +230,18 @@ pub fn list_sessions(
         },
     )?;
 
-    let data = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(json!({"data": data, "cursor": {}}))
+    let mut data = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    if direction == "previous" {
+        data.reverse();
+    }
+
+    let mut cursor = Map::new();
+    if let Some(value) = cursor_for(&data, filters, "previous", true) {
+        cursor.insert("previous".into(), json!(value));
+    }
+    if let Some(value) = cursor_for(&data, filters, "next", false) {
+        cursor.insert("next".into(), json!(value));
+    }
+
+    Ok(json!({"data": data, "cursor": cursor}))
 }
